@@ -1,0 +1,146 @@
+---
+title: "Análisis de patrones de difracción de rayos X con R"
+subtitle: "Proyecto del curso: Herramientas de Ciencias de Datos I"
+author: "Sebastián Calderón Segura (C21517)"
+toc: true
+format: pdf
+fontsize: 12pt
+mainfont: "Times New Roman"
+geometry: "margin = 2.54cm"
+include-in-header:
+  text: |
+      \usepackage{indentfirst}
+      \usepackage{hanging}
+      \usepackage{caption}
+      \usepackage{titling}
+      
+      \captionsetup[table]{name=Tabla}
+      \captionsetup[table]{font=small}
+      \captionsetup[figure]{name=Figura}
+      \captionsetup[figure]{font=small}
+      \setlength{\parindent}{1.27cm}
+      \setlength{\parskip}{0pt}
+      
+      
+      \addtokomafont{section}{\rmfamily}
+      \addtokomafont{subsection}{\rmfamily}
+      \addtokomafont{subsubsection}{\rmfamily}
+      
+      \pretitle{\begin{center}\fontsize{18pt}{20pt}\selectfont\bfseries}
+      \posttitle{\par\end{center}}
+  
+      \RedeclareSectionCommand[
+        beforeskip=2pt,
+        afterskip=2pt,
+        font=\rmfamily\normalsize\bfseries
+      ]{paragraph}
+      
+---
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo       = TRUE,
+  message    = FALSE,
+  warning    = FALSE,
+  fig.align  = "center",
+  fig.width  = 6,
+  fig.height = 4,
+  out.width  = "80%"
+)
+
+library(ggplot2)
+library(dplyr)
+library(readr)
+library(purrr)
+library(tidyr)
+```
+
+# Introducción
+
+La difracción de rayos X (DRX) es una de las técnicas más utilizadas para estudiar la estructura interna de los materiales. Su principio se basa en la interacción de los rayos X con los planos atómicos de un sólido cristalino: cuando el haz incide sobre el material, los átomos dispersan la radiación de forma ordenada, generando un patrón característico de picos cuya posición e intensidad dependen directamente de la distribución tridimensional de los átomos. Esta relación es descrita por la Ley de Bragg, que permite calcular distancias interplanares y, con ello, identificar fases cristalinas presentes en una muestra (Goldstein et al, 2003).
+
+En la industria, esta técnica es muy utilizada para el control de calidad, desarrollo de materiales y análisis de fallas; ya que permite determinar con precisión qué compuestos cristalinos están presentes y en qué proporción. Esta información es útil para garantizar propiedades mecánicas, térmicas o químicas adecuadas en un producto final (Cullity & Stock, 2001). 
+
+Esta técnica se aplica en materiales cristalinos, como minerales, metales, aleaciones, cerámicos y compuestos inorgánicos. Su importancia radica en que permite identificar fases cristalinas, determinar el tamaño de cristalito y microdeformaciones, analizar mezclas complejas mediante métodos cuantitativos y comparar resultados experimentales con bases de datps cristalográficas internacionales (Klug & Alexander, 1974). 
+
+# Objetivos del proyecto
+
+
+## Objetivo general:
+
+
+Analizar los patrones de difracción de rayos X (DRX) de diversas mezclas Talco–Arena mediante técnicas de procesamiento y modelado de datos en R.
+
+
+## Objetivos específicos:
+
+
+- Procesar los patrones de DRX experimentales utilizando R para identificar picos, normalizar intensidades y comparar con fichas cristalográficas.
+
+- Desarrollar una curva de calibración basada en la razón de intensidades $I_B / I_A$ para cuantificar el porcentaje de Arena en mezclas Talco–Arena, incluyendo la predicción de una muestra incógnita.
+
+- Aplicar el método de Williamson–Hall para estimar tamaño de cristalito y esfuerzos internos en la muestra 100% Talco, evaluando posibles efectos de anisotropía y orientación preferencial.
+
+# Metodología de análisis de datos
+
+Los datos utilizados en este proyecto fueron obtenidos de forma experimental mediante la difracción de rayos X (DRX) aplicada a seis mezclas conocidas de talco (A) y arena (B), además de una muestra con proporción incógnita. Cada archivo experimental incluyó la intensidad observada y el ángulo 2θ, información suficiente para analizar la presencia y evolución de los picos característicos de cada fase.
+
+En primer lugar, se realizó la difracción de rayos X de la muestra desconocida, con el fin de compararla posteriormente contra las mezclas patrón y poder determinar su composición. Para asegurar la validez del análisis, los patrones experimentales se contrastaron con las fichas cristalográficas (peak lists) de cada fase, verificando que los picos observados coincidieran con las posiciones esperadas de talco y arena. Esto permitió confirmar la presencia de las fases correctas y descartar contaminaciones o señales no deseadas.
+
+Posteriormente, se procesaron los datos en R siguiendo una serie de etapas. Se inició con la lectura y normalización de los patrones de DRX para cada mezcla, facilitando la comparación entre muestras. Luego se graficaron los patrones individuales y superpuestos, destacando los picos principales y evaluando la coherencia con las fichas cristalográficas.
+
+A continuación, se construyó la curva de calibración basada en la razón de intensidades $I_B / I_A$, utilizando el pico más intenso del talco y el pico más intenso de la arena como referencia. Esta curva permitió establecer una relación cuantitativa entre la intensidad relativa de las fases y el porcentaje de arena presente, lo cual fue clave para estimar la composición de la muestra incógnita.
+
+Finalmente, se aplicó el método de Williamson–Hall, empleando los anchos a mitad de altura (FWHM) de varios picos seleccionados del talco puro para calcular el tamaño de cristalito y el esfuerzo interno promedio. Este análisis microestructural complementó la caracterización cuantitativa y permitió evaluar posibles efectos de deformación o refinamiento cristalino.
+
+En conjunto, el flujo metodológico combinó técnicas experimentales con herramientas de análisis estadístico y computacional, logrando una caracterización completa y reproducible de las muestras estudiadas.
+
+# Resultados y discusión
+
+Los primeros análisis realizados consistieron en comparar los picos más intensos de las fases puras de talco y arena con el fin de verificar que sus máximos característicos no presentaran solapamientos. En la Figura 1 se observa claramente la separación entre los picos principales de ambas sustancias dentro de una banda de ±0,30° alrededor de sus máximos. Esta ausencia de superposición confirma que es posible utilizar estos picos como marcadores individuales para la construcción de la curva de calibración, ya que cada fase contribuye de manera independiente a la señal detectada en la mezcla.
+
+
+![Picos principales sin solapamiento: Talco 100% vs Arena 100%.](comparacionpicos.png){width=100%}
+
+Posteriormente, se realizó la comparación entre los patrones experimentales y las fichas cristalográficas de referencia para talco $(Mg_3Si_4O_10(OH)_2)$ y cuarzo $(SiO_2)$. En la Figura 2 se aprecia una alta coincidencia entre las posiciones angulares experimentales y los valores reportados en las tarjetas cristalográficas, lo cual valida la correcta identificación de ambas fases. Las posiciones 2θ y los índices de Miller (hkl) coinciden con notable precisión, indicando que las muestras no presentan fases inesperadas ni desplazamientos significativos en la red cristalina.
+
+![Patrones DRX y picos identificados por ficha cristalográfica.](fichacomparacion.png){width=100%}
+
+En la Figura 3 se muestran los patrones de difracción normalizados para todas las mezclas analizadas. La evolución de la intensidad relativa coincide con el aumento progresivo de la proporción de arena: conforme el porcentaje de SiO$_2$ crece, los picos correspondientes a esta fase se intensifican mientras que los del talco disminuyen. Este comportamiento confirma que los picos seleccionados son representativos de cada fase y que su intensidad puede utilizarse como variable cuantitativa para estimar la composición de mezclas desconocidas.
+
+![Patrones de difracción de rayos X para mezclas Talco-Arena.](patronesDRX.png)
+
+A partir de estas observaciones se construyó la curva de calibración IB/IA vs. %B, mostrada en la Figura 4. Aunque la relación no sigue un comportamiento estrictamente lineal debido a la naturaleza no proporcional de la intensidad en DRX, sí se observa una tendencia clara que permite interpolar valores en el rango intermedio de composiciones. La región inicial presenta variaciones pequeñas en la razón IB/IA, mientras que hacia composiciones altas de arena se produce un incremento pronunciado, reflejando el dominio de los picos del SiO$_2$.
+
+
+![Patrones de difracción de rayos X para mezclas Talco-Arena.](curvacalibracion.png)
+
+En la Figura 5 se incluyó la mezcla incógnita dentro de la curva de calibración. El valor experimental de la razón IB/IA permitió estimar un porcentaje aproximado de 27–28% de arena en la muestra desconocida, lo cual se encuentra dentro del intervalo esperado a partir de la inspección visual de los patrones. La posición del punto azul dentro de la curva confirma la coherencia del método y su utilidad para la identificación rápida de mezclas binarias.
+
+![Patrones de difracción de rayos X para mezclas Talco-Arena.](curvacalibracionincodgnita.png)
+
+Finalmente, se aplicó el método de Williamson–Hall para la muestra 100% talco con el fin de estimar el tamaño promedio de cristalito y el esfuerzo interno. Este procedimiento se basa en la dependencia lineal entre el ensanchamiento de los picos (β cos θ) y el parámetro sin θ/λ, como se muestra en la Figura 6. La regresión lineal obtenida permitió extraer el intercepto y la pendiente, a partir de los cuales se calculó un tamaño promedio de cristalito de aproximadamente 85–86 nm y un esfuerzo interno del orden de $5,9×10^{-4}$. Estos valores son consistentes con materiales laminares como el talco, donde es común observar microdeformaciones pequeñas y dominios cristalinos en el rango nanométrico.
+
+![Patrones de difracción de rayos X para mezclas Talco-Arena.](williamsonhall.png)
+
+# Conclusiones y recomendaciones
+
+El análisis realizado permitió caracterizar de manera integral las mezclas Talco–Arena mediante técnicas de procesamiento de datos aplicadas a patrones de difracción de rayos X. En primer lugar, la comparación entre los picos principales de ambas fases confirmó la ausencia de solapamientos significativos, lo que validó el uso de dichos picos como marcadores cuantitativos independientes. Asimismo, la verificación con las fichas cristalográficas de talco y cuarzo demostró una alta coincidencia entre los picos experimentales y los valores de referencia, asegurando la correcta identificación de las fases presentes.
+
+La curva de calibración basada en la razón de intensidades $I_B/I_A$ permitió establecer una relación cuantitativa entre la señal difractada y la composición de las muestras. Gracias a este modelo, se estimó que la muestra incógnita contenía aproximadamente 27–28% de arena, resultado coherente con el comportamiento observado en los patrones experimentales.
+
+Finalmente, la aplicación del método de Williamson–Hall permitió obtener información microestructural relevante. Los cálculos indicaron un tamaño promedio de cristalito cercano a 85–86 nm y un esfuerzo interno del orden de $5,9 \times 10^{-4}$, valores consistentes con materiales laminares como el talco. Estos resultados evidencian la utilidad del análisis de DRX no solo para identificar fases, sino también para evaluar parámetros microestructurales clave.
+
+Como recomendaciones, se puede aumentar el número de picos usados para la curva de calibación, asi como implementar un ajuste instrumental más riguroso o incluir correcciones por orientación preferencial y anisotropía cristalina. Además, se podría complementar el análisis con otras técnicas de caracterización, como SEM-EDS o FTIR, para confirmar la composicón química y morfología de las muestras. 
+
+# Referencias 
+
+\begin{hangparas}{1.27cm}{1}
+
+B. D. Cullity y S. R. Stock. Elements of X-Ray Diffraction (3.\textsuperscript{a} ed.). Prentice Hall, Upper Saddle River, NJ, 2001.
+
+J. I. Goldstein, D. E. Newbury, J. R. Michael, N. W. M. Ritchie, J. H. J. Scott y D. C. Joy. Scanning Electron Microscopy and X-Ray Microanalysis (3.\textsuperscript{a} ed.). Springer, New York, NY, 2003.
+
+H. P. Klug y L. E. Alexander. X-Ray Diffraction Procedures for Polycrystalline and Amorphous Materials (2.\textsuperscript{a} ed.). Wiley, New York, NY, 1974.
+
+\end{hangparas}

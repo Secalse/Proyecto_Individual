@@ -1,0 +1,560 @@
+---
+title: "Codigo"
+author: "Sebastián Calderón Segura"
+format: html
+editor: visual
+---
+
+1.  Verificación de solapamiento de picos
+
+```{r}
+library(ggplot2)
+
+talco <- read.csv("Talco 100.CSV",
+                  header = TRUE,
+                  sep = ",",
+                  dec = ".",
+                  check.names = FALSE)
+
+arena <- read.csv("Arena 100.CSV",
+                  header = TRUE,
+                  sep = ",",
+                  dec = ".",
+                  check.names = FALSE)
+
+print(names(talco))
+
+# Construir data.frames solo con 2θ (columna 2) e Iobs (columna 3)
+talco_df <- data.frame(
+  theta2 = talco[[2]],   # Pos. [∞2Th.]
+  Iobs   = talco[[3]],   # Iobs [cts]
+  Fase   = "Talco 100%"
+)
+
+arena_df <- data.frame(
+  theta2 = arena[[2]],
+  Iobs   = arena[[3]],
+  Fase   = "Arena 100%"
+)
+
+## Normalizar intensidades (0–100 % por fase)
+talco_df$I  <- 100 * talco_df$Iobs / max(talco_df$Iobs, na.rm = TRUE)
+arena_df$I  <- 100 * arena_df$Iobs / max(arena_df$Iobs, na.rm = TRUE)
+
+datos <- rbind(
+  talco_df[, c("theta2", "I", "Fase")],
+  arena_df[, c("theta2", "I", "Fase")]
+)
+
+## Encontrar los dos picos más intensos de cada fase
+top_talco <- talco_df[order(-talco_df$I), ][1:2, "theta2"]
+top_arena <- arena_df[order(-arena_df$I), ][1:2, "theta2"]
+
+bandas <- data.frame(
+  Fase  = rep(c("Talco 100%", "Arena 100%"), each = 2),
+  x_min = c(top_talco - 0.30, top_arena - 0.30),
+  x_max = c(top_talco + 0.30, top_arena + 0.30),
+  y_min = 0,
+  y_max = 100
+)
+
+## Gráfico para verificar solapamiento
+ggplot() +
+  geom_line(data = datos,
+            aes(x = theta2, y = I, colour = Fase), linewidth = 0.4) +
+  geom_rect(data = bandas,
+            aes(xmin = x_min, xmax = x_max,
+                ymin = y_min, ymax = y_max,
+                fill = Fase),
+            alpha = 0.15, colour = NA) +
+  geom_vline(xintercept = top_talco, linetype = "dashed", colour = "blue") +
+  geom_vline(xintercept = top_arena, linetype = "dashed", colour = "red") +
+  labs(
+    title    = "Picos principales sin solapamiento: Talco 100% vs Arena 100%",
+    subtitle = "Bandas ±0.30° 2θ alrededor de los dos picos más intensos de cada fase",
+    x        = expression(2*theta~"(°)"),
+    y        = "Intensidad normalizada (%)",
+    colour   = "Fase",
+    fill     = "Bandas"
+  ) +
+  theme_minimal()
+
+ggsave("comparacionpicos.png",
+       width = 7.5, height = 4, dpi = 600)
+```
+
+2.  Facet con los patrones de difracción para diferentes proporciones de Talco y Arena
+
+```{r}
+library(ggplot2)
+
+# Vector con nombres de archivos
+archivos <- c("Talco 100.CSV",
+              "Arena 20.CSV",
+              "Arena 40.CSV",
+              "Arena 60.CSV",
+              "Arena 80.CSV",
+              "Arena 100.CSV")
+
+# Etiquetas para los graficos
+etiquetas <- c("Talco 100%",
+               "Talco 80% – Arena 20%",
+               "Talco 60% – Arena 40%",
+               "Arena 60% – Talco 40%",
+               "Arena 80% – Talco 20%",
+               "Arena 100%")
+
+# Leer, extraer columnas 2 (2θ) y 3 (Iobs) y normalizar intensidad
+lista_muestras <- mapply(function(archivo, etiqueta) {
+  df <- read.csv(archivo,
+                 header = TRUE,
+                 sep = ",",
+                 dec = ".",
+                 check.names = FALSE)
+  
+  # columna 2 = 2θ, columna 3 = Iobs
+  theta2 <- df[[2]]
+  Iobs   <- df[[3]]
+  
+  I_norm <- 100 * Iobs / max(Iobs, na.rm = TRUE)
+  
+  data.frame(
+    theta2  = theta2,
+    I       = I_norm,
+    Muestra = etiqueta
+  )
+}, archivos, etiquetas, SIMPLIFY = FALSE)
+
+# Unir todo en un solo data.frame
+datos_todos <- do.call(rbind, lista_muestras)
+
+# Ordenar factor según el orden de las mezclas
+datos_todos$Muestra <- factor(datos_todos$Muestra, levels = etiquetas)
+
+# Graficar todos los patrones en una sola figura (facet)
+ggplot(datos_todos, aes(x = theta2, y = I)) +
+  geom_line(colour = "black", linewidth = 0.35) +
+  facet_wrap(~ Muestra, ncol = 2, scales = "free_y") +
+  labs(
+    title = "Patrones de difracción de rayos X para mezclas Talco–Arena",
+    x     = expression(2*theta~"(°)"),
+    y     = "Intensidad normalizada (%)"
+  ) +
+  theme_minimal()
+
+ggsave("patronesDRX.png",
+       width = 7.5, height = 4, dpi = 600)
+```
+
+3.  Obtener los datos puros de los picos más altos de cada muestra (los datos se obtuvieron de fichas cristalográficos patrón y se creó un df con estos.
+
+```{r}
+library(ggplot2)
+
+## Leer patrones experimentales (Talco 100% y Arena 100%)
+talco_raw <- read.csv("Talco 100.CSV",
+                      header = TRUE, sep = ",", dec = ".",
+                      check.names = FALSE)
+
+arena_raw <- read.csv("Arena 100.CSV",
+                      header = TRUE, sep = ",", dec = ".",
+                      check.names = FALSE)
+
+# Columna 2 = 2θ, columna 3 = Iobs
+talco <- data.frame(
+  theta2 = talco_raw[[2]],
+  I      = 100 * talco_raw[[3]] / max(talco_raw[[3]], na.rm = TRUE),
+  Fase   = "Talco 100%"
+)
+
+arena <- data.frame(
+  theta2 = arena_raw[[2]],
+  I      = 100 * arena_raw[[3]] / max(arena_raw[[3]], na.rm = TRUE),
+  Fase   = "Arena 100%"
+)
+
+datos_puros <- rbind(talco, arena)
+
+## Peak list del Talco (desde la ficha 00-029-1493)
+peaks_talco <- data.frame(
+  Fase   = "Talco 100%",
+  hkl    = c("(002)", "(-1 1 2)", "(006)", "(132)"),
+  theta2 = c(9.492,   19.494,     28.587,   36.176),
+  I_rel  = c(100.0,   60.0,       90.0,     30.0)
+)
+
+## Peak list del Sílice / Arena (Quartz, 01-070-3755)
+peaks_arena <- data.frame(
+  Fase   = "Arena 100%",
+  hkl    = c("(011)", "(100)", "(110)", "(102)", "(211)"),
+  theta2 = c(26.624,  20.849,  36.528,  39.442,  50.108),
+  I_rel  = c(100.0,   21.0,    6.9,     6.8,     10.7)
+)
+
+peaks_all <- rbind(peaks_talco, peaks_arena)
+
+# Posición vertical para las etiquetas (90 % de la escala)
+peaks_all$y_label <- 90
+
+peaks_all$x_label <- peaks_all$theta2 +
+  ifelse(peaks_all$Fase == "Talco 100%", -0.25, 0.25) 
+
+peaks_all$y_label <- ifelse(peaks_all$Fase == "Talco 100%", 92, 84) 
+```
+
+Grafico de comparación de nuestros picos con los de la ficha cristalográfica
+
+```{r}
+ggplot(datos_puros, aes(x = theta2, y = I, colour = Fase)) +
+  geom_line(linewidth = 0.4, show.legend = TRUE) +
+  geom_vline(data = peaks_all,
+             aes(xintercept = theta2, colour = Fase),
+             linetype = "dashed", linewidth = 0.4, show.legend = FALSE) +
+  geom_text(data = peaks_all,
+            aes(x = x_label, y = y_label, label = hkl, colour = Fase),
+            angle = 90, vjust = -0.3, size = 3, show.legend = FALSE) +
+  labs(
+    title   = "Patrones DRX y picos identificados por ficha cristalográfica",
+    subtitle = "Talco (Mg Silicate Hydroxide) y Arena (SiO2, cuarzo)",
+    x       = expression(2*theta~"(°)"),
+    y       = "Intensidad normalizada (%)",
+    colour  = "Fase"
+  ) +
+  theme_minimal()
+
+ggsave("fichacomparacion.png",
+       width = 7.5, height = 4, dpi = 600)
+
+```
+
+4.  Comparación de nuestros picos con los de las muestras patrón (fichas cristalográficas)
+
+```{r}
+library(ggplot2)
+
+# Pico más intenso de A (Talco) y B (Arena)
+
+# Lee los patrones 100 % de cada fase
+talco <- read.csv("Talco 100.CSV",
+                  header = TRUE, sep = ",", dec = ".", check.names = FALSE)
+arena <- read.csv("Arena 100.CSV",
+                  header = TRUE, sep = ",", dec = ".", check.names = FALSE)
+
+# En estos archivos: columna 2 = 2θ, columna 3 = Iobs [cts]
+# Fila del pico más intenso (máxima intensidad)
+fila_max_A <- which.max(talco[[3]])
+fila_max_B <- which.max(arena[[3]])
+
+# Extrae posición 2θ e intensidad del pico más intenso de cada fase
+pico_A <- talco[fila_max_A, c(2, 3)]
+pico_B <- arena[fila_max_B, c(2, 3)]
+
+pico_A   # 2θ e Iobs del pico más intenso de A
+pico_B   # 2θ e Iobs del pico más intenso de B
+```
+
+5.  Encontrar los picos más altos, calcular la proporción IB/IA y graficar la curva de calibración experimental.
+
+```{r}
+library(ggplot2)
+
+#Función simple para leer un patrón 
+leer_patron <- function(archivo){
+  df <- read.csv(archivo, header = TRUE, sep = ",", dec = ".",
+                 check.names = FALSE)
+  data.frame(theta2 = df[[2]],   # Pos. [°2Th.]
+             I      = df[[3]])   # Iobs [cts]
+}
+
+# 1. Pico más intenso de A (Talco) y B (Arena) 
+talco100  <- leer_patron("Talco 100.CSV")   # 100 % A
+arena100  <- leer_patron("Arena 100.CSV")   # 100 % B
+
+theta_A <- talco100$theta2[which.max(talco100$I)]  # posición 2θ del pico más intenso de A
+theta_B <- arena100$theta2[which.max(arena100$I)]  # posición 2θ del pico más intenso de B
+
+cat("Pico más intenso A (Talco) en 2θ =", theta_A, "°\n")
+cat("Pico más intenso B (Arena) en 2θ =", theta_B, "°\n")
+
+# Función para obtener la intensidad máxima en una ventana alrededor de un 2θ dado
+peak_int <- function(patron, theta0, delta = 0.15){
+  sub <- patron[abs(patron$theta2 - theta0) <= delta, ]
+  max(sub$I, na.rm = TRUE)
+}
+
+# 2. Calcular I_B/I_A para cada mezcla
+muestras <- data.frame(
+  archivo = c("Talco 100.CSV",  # 0 % B
+              "Arena 20.CSV",   # 20 % B
+              "Arena 40.CSV",   # 40 % B
+              "Arena 60.CSV",   # 60 % B
+              "Arena 80.CSV",   # 80 % B
+              "Arena 100.CSV"), # 100 % B
+  pct_B   = c(0, 20, 40, 60, 80, 100)
+)
+
+IBIA <- numeric(nrow(muestras))
+
+for(i in seq_len(nrow(muestras))){
+  pat <- leer_patron(muestras$archivo[i])
+  IA  <- peak_int(pat, theta_A)  # intensidad del pico de A en esa mezcla
+  IB  <- peak_int(pat, theta_B)  # intensidad del pico de B en esa mezcla
+  IBIA[i] <- IB / IA
+}
+
+calibracion <- data.frame(pct_B = muestras$pct_B, IBIA = IBIA)
+
+# 3. Graficar la curva de calibración
+ggplot(calibracion, aes(x = pct_B, y = IBIA)) +
+  geom_point() +
+  geom_smooth(se = FALSE, linetype = "dashed") +
+  labs(title = "Curva de calibración: razón I[B]/I[A] vs %B",
+       x = "% B (Arena)",
+       y = expression(I[B]/I[A])) +
+  theme_minimal()
+
+ggsave("curvacalibracion.png",
+       width = 7.5, height = 4, dpi = 600)
+
+```
+
+6.  Construir una nueva curva, calcular %B para la muestra incógnita según la curva de calibración y ubicarlo en la gráfica de la curva de calibración.
+
+```{r}
+library(ggplot2)
+
+## Función para leer y renombrar columnas
+leer_patron <- function(archivo){
+  df <- read.csv(archivo, check.names = FALSE)
+  names(df)[1:3] <- c("No", "theta2", "Iobs")
+  df$theta2 <- as.numeric(df$theta2)
+  df$Iobs   <- as.numeric(df$Iobs)
+  df
+}
+
+## Cargar patrones puros y mezclas
+talco100 <- leer_patron("Talco 100.CSV")   # A 100 %
+arena20  <- leer_patron("Arena 20.CSV")
+arena40  <- leer_patron("Arena 40.CSV")
+arena60  <- leer_patron("Arena 60.CSV")
+arena80  <- leer_patron("Arena 80.CSV")
+arena100 <- leer_patron("Arena 100.CSV")   # B 100 %
+incognita <- leer_patron("Incognita.CSV")
+
+## Posición de los picos principales de A y B (en los patrones puros)
+theta_A <- talco100$theta2[which.max(talco100$Iobs)]
+theta_B <- arena100$theta2[which.max(arena100$Iobs)]
+
+## Función: intensidad máxima en una ventanita alrededor del pico
+intens_en_pico <- function(df, theta_obj, ventana = 0.15){
+  sub <- df[df$theta2 >= theta_obj - ventana &
+              df$theta2 <= theta_obj + ventana, ]
+  max(sub$Iobs, na.rm = TRUE)
+}
+
+## Construir tabla de calibración (IB/IA vs %B)
+B_percent <- c(0, 20, 40, 60, 80, 100)
+
+IA_vals <- c(
+  intens_en_pico(talco100, theta_A),
+  intens_en_pico(arena20,  theta_A),
+  intens_en_pico(arena40,  theta_A),
+  intens_en_pico(arena60,  theta_A),
+  intens_en_pico(arena80,  theta_A),
+  intens_en_pico(arena100, theta_A)
+)
+
+IB_vals <- c(
+  0, 
+  intens_en_pico(arena20,  theta_B),
+  intens_en_pico(arena40,  theta_B),
+  intens_en_pico(arena60,  theta_B),
+  intens_en_pico(arena80,  theta_B),
+  intens_en_pico(arena100, theta_B)
+)
+
+calibracion <- data.frame(
+  B_percent = B_percent,
+  IA = IA_vals,
+  IB = IB_vals
+)
+calibracion$ratio <- calibracion$IB / calibracion$IA
+
+## Ajuste lineal IB/IA = m·(%B) + b
+fit <- lm(ratio ~ B_percent, data = calibracion)
+m  <- coef(fit)[2]
+b  <- coef(fit)[1]
+R2 <- summary(fit)$r.squared
+
+## Calcular IB/IA para la mezcla incógnita
+IA_inc <- intens_en_pico(incognita, theta_A)
+IB_inc <- intens_en_pico(incognita, theta_B)
+ratio_inc <- IB_inc / IA_inc
+
+B_pred <- (ratio_inc - b) / m
+
+## Graficar curva + punto de la incógnita
+ggplot(calibracion, aes(x = B_percent, y = ratio)) +
+  geom_point(size = 3, color = "darkred") +
+  geom_smooth(se = FALSE,
+              color = "gray40", linetype = "dashed") +
+  geom_point(aes(x = B_pred, y = ratio_inc),
+             color = "blue", size = 3) +
+  geom_text(aes(x = B_pred, y = ratio_inc,
+                label = paste0("Incógnita ~ ", round(B_pred,1), "% B")),
+            vjust = -1, color = "blue") +
+  labs(
+    title = "Curva de calibración IB/IA vs % Arena (B)",
+    x = "% Arena (B)",
+    y = "IB / IA"
+  ) +
+  theme_minimal()
+
+ggsave("curvacalibracionincodgnita.png",
+       width = 7.5, height = 4, dpi = 600)
+```
+
+8.  Escoger los 4 picos más intensos para el talco 100%
+
+```{r}
+library(dplyr)
+library(purrr)
+
+## Leer datos 
+talco <- read.csv("Talco 100.CSV", check.names = FALSE)
+colnames(talco)[2] <- "theta2"   # 2θ
+colnames(talco)[3] <- "Iobs"     # intensidad
+
+## 2. Detectar picos (máximos locales)
+talco_peaks <- talco %>%
+  mutate(
+    idx    = row_number(),
+    prevI  = lag(Iobs),
+    nextI  = lead(Iobs),
+    is_peak = Iobs > prevI & Iobs > nextI
+  ) %>%
+  filter(is_peak) %>%
+  arrange(desc(Iobs))
+
+# elige 4 picos
+picos_idx <- talco_peaks$idx[1:4]
+
+picos_idx
+```
+
+9.  Encontrar θ y β para los picos seleccionados
+
+```{r}
+## Función para calcular θ y β de a un pico
+calc_theta_beta <- function(df, idx_peak, window = 0.5) {
+  # posición del máximo
+  two_theta_peak <- df$theta2[idx_peak]
+  theta_deg      <- two_theta_peak / 2
+  
+  # ventana alrededor del pico
+  ventana <- df %>%
+    filter(theta2 >= two_theta_peak - window,
+           theta2 <= two_theta_peak + window)
+  
+  # quitar fondo
+  fondo   <- min(ventana$Iobs, na.rm = TRUE)
+  inten   <- ventana$Iobs - fondo
+  inten[inten < 0] <- 0
+  
+  # nivel de mitad de altura
+  mitad  <- max(inten, na.rm = TRUE) / 2
+  
+  # puntos por encima de mitad
+  arriba <- ventana %>% filter(inten >= mitad)
+  
+  # si no hay suficientes puntos, devolver NA
+  if (nrow(arriba) < 2) {
+    beta_deg <- NA_real_
+  } else {
+    beta_deg <- max(arriba$theta2) - min(arriba$theta2)
+  }
+  
+  tibble(
+    idx_peak     = idx_peak,
+    `2theta_deg` = two_theta_peak,
+    theta_deg    = theta_deg,
+    beta_deg     = beta_deg,
+    theta_rad    = theta_deg * pi / 180,
+    beta_rad     = beta_deg * pi / 180
+  )
+}
+
+## Aplicar la función a los picos seleccionados
+theta_beta_talco <- map_dfr(picos_idx, ~ calc_theta_beta(talco, .x))
+
+theta_beta_talco
+```
+
+10. Graficar williamson hall en base a los 4 picos seleccionados
+
+```{r}
+library(dplyr)
+library(ggplot2)
+
+## Constante: longitud de onda Cu Kα en nm
+lambda_nm <- 0.154056   # 1.54056 Å
+
+## Construir variables de Williamson–Hall
+wh_data <- theta_beta_talco %>%
+  mutate(
+    x = sin(theta_rad) / lambda_nm,              # sinθ / λ
+    y = (beta_rad * cos(theta_rad)) / lambda_nm  # β cosθ / λ
+  )
+
+wh_data
+
+## Ajuste lineal y = m x + n
+fit <- lm(y ~ x, data = wh_data)
+coef(fit)
+m <- coef(fit)["x"]
+n <- coef(fit)["(Intercept)"]
+
+## Cálculo de tamaño de cristalito y esfuerzo interno
+K <- 0.9
+D_nm     <- K / n        # ≈ 0.9 / n
+epsilon  <- m / 4        # ε = m / 4
+
+D_nm
+epsilon
+
+## Gráfico Williamson–Hall
+ggplot(wh_data, aes(x = x, y = y)) +
+  geom_point(size = 3) +
+  geom_smooth(method = "lm", se = FALSE, linetype = "dashed") +
+  labs(
+    title = "Williamson–Hall para la muestra 100% A (Talco)",
+    x = expression(frac(sin*theta, lambda) ~ "(nm"^{-1}*")"),
+    y = expression(frac(beta %.% cos*theta, lambda) ~ "(nm"^{-1}*")")
+  ) +
+  annotate(
+    "text",
+    x = min(wh_data$x) * 1.05,
+    y = max(wh_data$y) * 0.95,
+    hjust = 0,
+    label = paste0(
+      "y = ", signif(m, 3), " x + ", signif(n, 3), "\n",
+      "D ≈ ", signif(D_nm, 3), " nm\n",
+      "ε ≈ ", signif(epsilon, 3)
+    )
+  ) +
+  theme_bw(base_size = 14)
+
+ggsave("williamsonhall.png",
+       width = 7.5, height = 4, dpi = 600)
+```
+
+11. Calcular D y ε en base a williamson hall
+
+```{r}
+## Tamaño medio de cristalito y esfuerzo interno
+D_nm    <- 0.9 / n        # D en nm
+epsilon <- m / 4          # esfuerzo interno medio
+
+cat("Tamaño medio de cristalito (D):", signif(D_nm, 3), "nm\n")
+cat("Esfuerzo interno medio (ε):", signif(epsilon, 3), "\n")
+```
